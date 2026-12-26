@@ -11,14 +11,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Accept licenses
+        run: yes | sdkmanager --licenses || true
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Unzip and Build
         run: |
-          find . -maxdepth 1 -type f ! -name "README.md" -exec unzip -q {} -d extracted \;
+          find . -maxdepth 1 -type f ! -name "README.md" -exec unzip -q -o {} -d extracted \;
           PROJECT_DIR=$(find extracted -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
           cd "$PROJECT_DIR"
-          gradle assembleDebug --no-daemon --stacktrace
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle assembleDebug --no-daemon --stacktrace --warning-mode=none
       - uses: actions/upload-artifact@v4
         with:
           name: FekrYar-APK
