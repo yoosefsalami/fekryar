@@ -20,11 +20,21 @@ jobs:
           gradle-version: '8.13'
       - name: Unzip and Build
         run: |
+          set -e
+          mkdir -p extracted
           find . -maxdepth 1 -type f ! -name "README.md" -exec unzip -q -o {} -d extracted \;
-          PROJECT_DIR=$(find extracted -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
-          cd "$PROJECT_DIR"
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle assembleDebug --no-daemon --stacktrace
+          SETTINGS_FILE=$(find extracted -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          test -n "$SETTINGS_FILE"
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR"
+          echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
+          if [ -f "$PROJECT_DIR/gradlew" ]; then
+            chmod +x "$PROJECT_DIR/gradlew"
+            (cd "$PROJECT_DIR" && ./gradlew assembleDebug --no-daemon --stacktrace)
+          else
+            (cd "$PROJECT_DIR" && gradle assembleDebug --no-daemon --stacktrace)
+          fi
+          find extracted -path "*/build/outputs/apk/debug/*.apk" -print
       - uses: actions/upload-artifact@v4
         with:
           name: FekrYar-APK
