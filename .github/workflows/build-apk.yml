@@ -1,41 +1,48 @@
-name: Build APK
+name: Build Android APK
+
 on:
-  push:
   workflow_dispatch:
+  push:
+    paths:
+      - "FekrYar-AndroidStudio.zip"
+      - "FekrYar-Cloud-Build-Kit.zip"
+      - "**/*.kt"
+      - ".github/workflows/build-apk.yml"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-      - name: Accept licenses
-        run: yes | sdkmanager --licenses || true
-      - name: Setup Gradle
+          java-version: "17"
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
-      - name: Unzip and Build
+          gradle-version: "8.9"
+      - name: Find project and build APK
+        shell: bash
         run: |
-          set -e
-          mkdir -p extracted
-          find . -maxdepth 1 -type f ! -name "README.md" -exec unzip -q -o {} -d extracted \;
-          SETTINGS_FILE=$(find extracted -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
-          test -n "$SETTINGS_FILE"
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR"
-          echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
-          if [ -f "$PROJECT_DIR/gradlew" ]; then
-            chmod +x "$PROJECT_DIR/gradlew"
-            (cd "$PROJECT_DIR" && ./gradlew assembleDebug --no-daemon --stacktrace)
-          else
-            (cd "$PROJECT_DIR" && gradle assembleDebug --no-daemon --stacktrace)
+          set -euo pipefail
+          mkdir -p buildsrc
+          for archive in FekrYar-AndroidStudio.zip FekrYar-Cloud-Build-Kit.zip; do
+            if [ -f "$archive" ]; then unzip -oq "$archive" -d buildsrc; fi
+          done
+          PROJECT_FILE="$(find buildsrc . -path '*/app/build.gradle.kts' -print -quit 2>/dev/null || true)"
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "Ł¾Ų±ŁŚŁ‡ Ł¾ŪŲÆŲ§ Ł†Ų´ŲÆŲ› ZIP Ł¾Ų±ŁŚŁ‡ Ų±Ų§ ŲÆŲ± Ų±ŪŲ´Ł‡Ł” Ł…Ų®Ų²Ł† ŲØŚÆŲ°Ų§Ų±." >&2
+            exit 1
           fi
-          find extracted -path "*/build/outputs/apk/debug/*.apk" -print
-      - uses: actions/upload-artifact@v4
+          PROJECT_DIR="$(dirname "$(dirname "$PROJECT_FILE")")"
+          gradle -p "$PROJECT_DIR" :app:assembleDebug
+          echo "APK_PATH=$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+      - name: Provide APK download
+        uses: actions/upload-artifact@v4
         with:
-          name: FekrYar-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: FekrYar-debug-APK
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
